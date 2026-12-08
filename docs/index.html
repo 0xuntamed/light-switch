@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="en" data-mode="original">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light Switch</title>
+<meta name="description" content="A Chrome extension that remembers Original, Light or Dark for each website, and puts it back every time you return.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%232b2f36'/%3E%3Cpath d='M16 4.5a11.5 11.5 0 0 0 0 23z' fill='%23ffd54a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<script>
+  // Put back this page's saved mode before it paints, the way the extension does for sites.
+  try {
+    var saved = localStorage.getItem('light-switch-page-mode');
+    if (saved === 'light' || saved === 'dark') document.documentElement.dataset.mode = saved;
+  } catch (e) {}
+</script>
+<style>
+  :root {
+    --paper: #ffffff;
+    --ink: #1d1f23;
+    --muted: #555b63;
+    --line: #e4e6ea;
+    --soft: #f4f5f7;
+    --sun: #ffd54a;
+    --sun-pale: #fff3c4;
+    --night: #2b2f36;
+    --night-deep: #1e2126;
+
+    /* Original: this page's own design. */
+    --ground: var(--paper);
+    --text: var(--ink);
+    --text-2: var(--muted);
+    --rule: var(--line);
+    --hero-bg: var(--sun);
+    --hero-text: var(--ink);
+    --hero-text-2: #4a3a00;
+    --band-bg: var(--night);
+    --band-text: #ffffff;
+    --band-text-2: #c9ccd2;
+    --band-rule: #41464f;
+    --numeral: var(--sun);
+    --btn-bg: var(--night);
+    --btn-text: #ffffff;
+    --btn-hover: #3a3f48;
+    --band-btn-bg: var(--sun);
+    --band-btn-text: var(--night);
+    --focus: var(--night);
+    --band-focus: var(--sun);
+    --select: var(--sun);
+    --select-text: var(--ink);
+    color-scheme: light;
+
+    --display: 'Archivo', system-ui, sans-serif;
+    --body: 'Archivo', system-ui, sans-serif;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Light: the page's own light theme. */
+  :root[data-mode="light"] {
+    --hero-bg: var(--sun-pale);
+    --band-bg: var(--soft);
+    --band-text: var(--ink);
+    --band-text-2: var(--muted);
+    --band-rule: #d9dce1;
+    --numeral: #8a6a00;
+    --band-btn-bg: var(--night);
+    --band-btn-text: #ffffff;
+    --band-focus: var(--night);
+  }
+
+  /* Dark: the page's own dark theme. */
+  :root[data-mode="dark"] {
+    --ground: #17191d;
+    --text: #ecedef;
+    --text-2: #a7acb4;
+    --rule: #30343b;
+    --soft: #202328;
+    --hero-bg: var(--night);
+    --hero-text: #ffffff;
+    --hero-text-2: #c9ccd2;
+    --band-bg: var(--night-deep);
+    --band-text: #ecedef;
+    --band-text-2: #a7acb4;
+    --band-rule: #33373e;
+    --btn-bg: var(--sun);
+    --btn-text: var(--night);
+    --btn-hover: #ffe07a;
+    --focus: var(--sun);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+
+  html {
+    background: var(--ground);
+    scrollbar-color: var(--rule) var(--ground);
+  }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font: 400 1.0625rem/1.6 var(--body);
+    font-stretch: 100%;
+    caret-color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection { background: var(--select); color: var(--select-text); }
+
+  a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
+  a:hover { text-decoration-color: var(--sun); }
+
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+
+  kbd {
+    font: 600 0.8em/1 var(--body);
+    font-stretch: 100%;
+    display: inline-block;
+    padding: 0.3em 0.5em 0.25em;
+    border: 1px solid currentColor;
+    border-bottom-width: 2px;
+    border-radius: 6px;
+  }
+
+  code {
+    font: 500 0.92em/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    padding: 0.15em 0.35em;
+    border-radius: 5px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+
+  .wrap { width: min(1160px, 100% - 32px); margin-inline: auto; }
+
+  .mark { display: block; flex: none; }
+
+  /* ---------- Top bar and hero ---------- */
+
+  .hero {
+    background: var(--hero-bg);
+    color: var(--hero-text);
+  }
+
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 20px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 700 1.05rem/1 var(--display);
+    font-stretch: 112%;
+    text-decoration: none;
+  }
+  .top-link { font-weight: 600; }
+
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    align-items: center;
+    gap: clamp(32px, 6vw, 88px);
+    min-height: min(78svh, 760px);
+    padding-block: clamp(24px, 5vw, 64px) clamp(56px, 8vw, 104px);
+  }
+
+  h1, h2, h3 {
+    font-family: var(--display);
+    text-wrap: balance;
+    margin: 0;
+  }
+
+  h1 {
+    font-size: clamp(2.5rem, 5.6vw, 5rem);
+    font-weight: 800;
+    font-stretch: 115%;
+    line-height: 0.98;
+    letter-spacing: -0.035em;
+  }
+
+  .lede {
+    margin: 24px 0 0;
+    max-width: 34em;
+    font-size: clamp(1.08rem, 1.5vw, 1.25rem);
+    color: var(--hero-text-2);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 22px;
+    margin-top: 36px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 15px 24px 14px;
+    border-radius: 999px;
+    background: var(--btn-bg);
+    color: var(--btn-text);
+    font: 700 1.02rem/1 var(--display);
+    font-stretch: 108%;
+    text-decoration: none;
+    box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.45);
+    transition: background-color 160ms ease, transform 160ms var(--ease-out);
+  }
+  .btn:hover { background: var(--btn-hover); transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn svg { width: 20px; height: 20px; }
+
+  .try { color: var(--hero-text-2); font-size: 0.98rem; }
+  .combo { white-space: nowrap; }
+  /* No keyboard on a touch-only device, so skip the shortcut there. */
+  @media (hover: none) and (pointer: coarse) { .keys-hint { display: none; } }
+
+  /* ---------- The working popup ---------- */
+
+  .demo { justify-self: end; width: min(100%, 400px); }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px 8px 14px;
+    border-radius: 14px 14px 0 0;
+    background: #e8eaed;
+    color: #3c4043;
+    font-size: 0.86rem;
+  }
+  .address {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ext {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.07);
+  }
+  .badge {
+    position: absolute;
+    right: -3px;
+    bottom: -2px;
+    min-width: 15px;
+    padding: 2px 3px 1px;
+    border-radius: 4px;
+    font: 700 10px/1 var(--body);
+    text-align: center;
+  }
+  .badge[data-mode="light"] { background: #ffd54a; color: #2b2f36; }
+  .badge[data-mode="dark"] { background: #2b2f36; color: #ffffff; }
+  .badge:not([data-mode]), .badge[data-mode="original"] { display: none; }
+  .scene .badge { transition: opacity 300ms ease, transform 300ms var(--ease-out); }
+  .scene[data-state="before"] .badge { opacity: 0; transform: scale(0.4); }
+
+  /* The real popup always stays light, so this card does too. */
+  .popup {
+    padding: 18px 20px 20px;
+    border-radius: 0 0 14px 14px;
+    background: #ffffff;
+    color: #1d1f23;
+    color-scheme: light;
+    box-shadow: 0 28px 60px -24px rgba(20, 22, 26, 0.55), 0 2px 6px rgba(20, 22, 26, 0.12);
+  }
+  .popup-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: #6b7078;
+    font-weight: 600;
+    font-size: 0.92rem;
+  }
+  .popup-host {
+    margin-bottom: 14px;
+    font: 700 1.35rem/1.2 var(--display);
+    font-stretch: 105%;
+  }
+  .seg {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid #e4e6ea;
+    border-radius: 12px;
+    background: #f4f5f7;
+  }
+  .seg button {
+    padding: 12px 0 11px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: #5f646c;
+    font: 600 1rem/1 var(--body);
+    cursor: pointer;
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+  .seg button:hover { color: #1d1f23; }
+  .seg button:focus-visible { outline: 3px solid #1a5fd0; outline-offset: 1px; }
+  .seg button[aria-checked="true"] { background: #ffffff; color: #1d1f23; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+  .seg button[aria-checked="true"][data-mode="light"] { background: #fff3c4; color: #6d5200; }
+  .seg button[aria-checked="true"][data-mode="dark"] { background: #2b2f36; color: #ffffff; }
+  .popup-status { margin: 14px 0 0; min-height: 1.6em; color: #5f646c; font-size: 0.95rem; }
+
+  .demo-note { margin: 16px 4px 0; color: var(--hero-text-2); font-size: 0.95rem; }
+
+  /* ---------- Browsing session ---------- */
+
+  section { padding-block: clamp(72px, 10vw, 128px); }
+
+  .session {
+    --s-ground: var(--ground);
+    --s-text: var(--text);
+    --s-text-2: var(--text-2);
+    background: var(--s-ground);
+    color: var(--s-text);
+    transition: background-color 700ms var(--ease-out), color 700ms var(--ease-out);
+  }
+  /* In Original, the page dims while a site you keep dark is on screen. */
+  :root[data-mode="original"] .session[data-active="dark"] {
+    --s-ground: var(--night-deep);
+    --s-text: #ecedef;
+    --s-text-2: #a7acb4;
+  }
+
+  h2 {
+    font-size: clamp(2rem, 4vw, 3.4rem);
+    font-weight: 800;
+    font-stretch: 112%;
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+    max-width: 16em;
+  }
+  .section-lede { margin: 20px 0 0; max-width: 38em; color: var(--s-text-2, var(--text-2)); font-size: 1.15rem; }
+
+  .scenes { display: grid; gap: clamp(56px, 9vw, 120px); margin-top: clamp(48px, 7vw, 88px); }
+
+  .scene {
+    display: grid;
+    grid-template-columns: 1.3fr 0.7fr;
+    align-items: center;
+    gap: clamp(24px, 5vw, 64px);
+  }
+  .scene:nth-child(even) { grid-template-columns: 0.7fr 1.3fr; }
+  .scene:nth-child(even) .browser { order: 2; }
+
+  .caption h3 {
+    font-size: clamp(1.4rem, 2.2vw, 1.9rem);
+    font-weight: 750;
+    font-stretch: 108%;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+  .caption p { margin: 12px 0 0; color: var(--s-text-2); max-width: 30em; }
+  .host-name { font-weight: 700; white-space: nowrap; }
+
+  /* A sample browser window. Each site keeps its own colors. */
+  .browser {
+    border-radius: 14px;
+    overflow: hidden;
+    background: #e8eaed;
+    box-shadow: 0 30px 70px -34px rgba(20, 22, 26, 0.6), 0 0 0 1px rgba(20, 22, 26, 0.08);
+    color-scheme: light;
+  }
+  .browser .toolbar { border-radius: 0; }
+  .site {
+    --site-bg: #ffffff;
+    --site-text: #111111;
+    --site-text-2: #444444;
+    --site-rule: #e5e5e5;
+    --site-accent: #c0392b;
+    min-height: 300px;
+    padding: 28px clamp(20px, 4vw, 40px) 32px;
+    background: var(--site-bg);
+    color: var(--site-text);
+    font-size: 0.95rem;
+    line-height: 1.55;
+    transition: background-color 600ms var(--ease-out), color 600ms var(--ease-out);
+  }
+  .site * { transition: inherit; transition-property: background-color, color, border-color; }
+
+  /* glare.example: bright white, kept Dark. */
+  .site.blog { font-family: Georgia, 'Times New Roman', serif; }
+  .site.blog .site-nav { display: flex; gap: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--site-rule); font: 600 0.8rem/1 system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; color: var(--site-text-2); }
+  .site.blog .site-nav b { color: var(--site-accent); margin-right: auto; }
+  .site.blog h4 { margin: 22px 0 6px; font-size: 1.6rem; line-height: 1.15; font-weight: 700; }
+  .site.blog .byline { margin: 0 0 14px; color: var(--site-text-2); font: 0.8rem/1.4 system-ui, sans-serif; }
+  .site.blog p { margin: 0 0 10px; }
+  .scene[data-state="after"] .site.blog {
+    --site-bg: #16181b;
+    --site-text: #e4e4e4;
+    --site-text-2: #a0a0a0;
+    --site-rule: #2c2f33;
+    --site-accent: #ff8a7a;
+  }
+
+  /* dimforum.example: gray on gray, kept Light. */
+  .site.forum {
+    --site-bg: #22252a;
+    --site-text: #a9aeb6;
+    --site-text-2: #7f858e;
+    --site-rule: #33373e;
+    --site-accent: #7aa2d6;
+    font-family: system-ui, sans-serif;
+  }
+  .site.forum h4 { margin: 0 0 14px; font-size: 1.1rem; color: var(--site-text); }
+  .site.forum ul { list-style: none; margin: 0; padding: 0; }
+  .site.forum li { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid var(--site-rule); }
+  .site.forum li span:first-child { color: var(--site-accent); font-weight: 600; }
+  .site.forum li span:last-child { color: var(--site-text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .scene[data-state="after"] .site.forum {
+    --site-bg: #fbfbfc;
+    --site-text: #1d1f23;
+    --site-text-2: #5f646c;
+    --site-rule: #e6e8eb;
+    --site-accent: #1d4f91;
+  }
+
+  /* docs.example: looks fine, left on Original. */
+  .site.docs {
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    padding: 0;
+    font-family: system-ui, sans-serif;
+  }
+  .site.docs nav { padding: 22px 18px; background: #f3f0ff; color: #3b2f86; font-size: 0.85rem; }
+  .site.docs nav b { display: block; margin-bottom: 12px; }
+  .site.docs nav span { display: block; padding: 4px 0; color: #5a4fa8; }
+  .site.docs nav span.here { color: #2a1f75; font-weight: 700; }
+  .site.docs article { padding: 22px clamp(16px, 3vw, 28px); }
+  .site.docs h4 { margin: 0 0 8px; font-size: 1.3rem; }
+  .site.docs p { margin: 0 0 12px; color: #444; }
+  .site.docs pre { margin: 0; padding: 12px 14px; border-radius: 8px; background: #1f1b3a; color: #e7e3ff; font: 0.8rem/1.5 ui-monospace, Consolas, monospace; overflow: auto; }
+
+  .fine { margin: clamp(48px, 7vw, 80px) 0 0; color: var(--s-text-2); font-size: 0.92rem; }
+
+  /* ---------- How it decides ---------- */
+
+  .decide { border-top: 1px solid var(--rule); }
+  .steps { list-style: none; margin: clamp(40px, 6vw, 64px) 0 0; padding: 0; counter-reset: step; }
+  .steps li {
+    counter-increment: step;
+    display: grid;
+    grid-template-columns: 4.5rem 1fr 1.2fr;
+    gap: 8px clamp(20px, 4vw, 56px);
+    align-items: baseline;
+    padding: 28px 0;
+    border-top: 1px solid var(--rule);
+  }
+  .steps li:last-child { border-bottom: 1px solid var(--rule); }
+  .steps li::before {
+    content: counter(step);
+    font: 800 2.4rem/1 var(--display);
+    font-stretch: 120%;
+    color: var(--text-2);
+  }
+  .steps h3 { font-size: clamp(1.3rem, 2vw, 1.65rem); font-weight: 750; font-stretch: 108%; line-height: 1.2; letter-spacing: -0.015em; }
+  .steps p { margin: 0; color: var(--text-2); max-width: 36em; }
+
+  /* ---------- Install ---------- */
+
+  .install { background: var(--band-bg); color: var(--band-text); }
+  .install h2 { max-width: none; }
+  .install .section-lede { color: var(--band-text-2); }
+  .install :focus-visible { outline-color: var(--band-focus); }
+  .install-steps {
+    list-style: none;
+    margin: clamp(40px, 6vw, 72px) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: clamp(28px, 4vw, 48px);
+    counter-reset: install;
+  }
+  .install-steps li { counter-increment: install; }
+  .install-steps li::before {
+    content: counter(install);
+    display: block;
+    margin-bottom: 18px;
+    font: 900 clamp(4.5rem, 9vw, 6rem)/0.8 var(--display);
+    font-stretch: 125%;
+    color: var(--numeral);
+  }
+  .install-steps h3 { font-size: 1.2rem; font-weight: 700; font-stretch: 105%; line-height: 1.3; }
+  .install-steps p { margin: 10px 0 0; color: var(--band-text-2); }
+  .install .btn { margin-top: 18px; background: var(--band-btn-bg); color: var(--band-btn-text); }
+  .install .btn:hover { filter: brightness(1.06); }
+  .shortcut {
+    margin: clamp(48px, 7vw, 72px) 0 0;
+    padding-top: 24px;
+    border-top: 1px solid var(--band-rule);
+    color: var(--band-text-2);
+  }
+
+  /* ---------- Limits and footer ---------- */
+
+  .limits-grid { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: clamp(24px, 5vw, 80px); align-items: start; }
+  .limits ul { margin: 0; padding: 0; list-style: none; }
+  .limits li { padding: 16px 0; border-top: 1px solid var(--rule); color: var(--text-2); }
+  .limits li:last-child { border-bottom: 1px solid var(--rule); }
+  .limits li strong { color: var(--text); font-weight: 650; }
+
+  footer { padding-block: 40px 48px; border-top: 1px solid var(--rule); color: var(--text-2); font-size: 0.95rem; }
+  .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+  .foot .brand { color: var(--text); }
+
+  /* ---------- Switching modes ---------- */
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  ::view-transition-new(root) { animation: switch-on 560ms var(--ease-out) both; }
+  @keyframes switch-on {
+    from { clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 50%)); }
+    to { clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%)); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+
+  /* ---------- Small screens ---------- */
+
+  @media (max-width: 900px) {
+    .hero-grid { grid-template-columns: 1fr; min-height: 0; }
+    .demo { justify-self: start; }
+    .scene, .scene:nth-child(even) { grid-template-columns: 1fr; }
+    .scene:nth-child(even) .browser { order: 0; }
+    .install-steps { grid-template-columns: 1fr 1fr; }
+    .limits-grid { grid-template-columns: 1fr; }
+  }
+
+  @media (max-width: 600px) {
+    .steps li { grid-template-columns: 2.6rem 1fr; }
+    .steps li::before { font-size: 1.8rem; grid-row: span 2; }
+    .install-steps { grid-template-columns: 1fr; }
+    .install-steps li { display: grid; grid-template-columns: 4.2rem 1fr; column-gap: 12px; }
+    .install-steps li::before { grid-row: span 3; margin: 0; font-size: 4rem; }
+    .site { min-height: 0; }
+    .site.docs { grid-template-columns: 1fr; }
+    .site.docs nav { display: none; }
+    .site.forum li { flex-direction: column; gap: 2px; }
+    .top-link { font-size: 0.95rem; }
+  }
+</style>
+</head>
+<body>
+<!--
+THESIS: The page proves per-site memory by being a site you set: the real three-way switch flips this page, and a scroll through sample sites shows each one opening in its saved mode. Refuses the screenshot-plus-feature-grid extension page.
+OWN-WORLD: The popup's inks only: sun yellow #ffd54a, night #2b2f36, white paper. Archivo, wide and heavy for display. The popup's segmented switch, toolbar badge (L/D) and half-sun mark.
+STORY: Glaring or dim sites annoy me; I pick a mode once per site; it comes back every visit; it changes as little as it can; install from GitHub.
+FIRST VIEWPORT: Yellow field. Left: headline and "Get it on GitHub". Right: the popup at 1.3x under a toolbar with badge, live, driving this page.
+FORM: Browsing session told by scroll, candidate 3, seed a1668ef9.
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
+-->
+<!-- Replace https://github.com/your-account/light-switch with the real repository URL (2 links). -->
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="14" fill="#2b2f36"/>
+    <path d="M16 4.5a11.5 11.5 0 0 0 0 23z" fill="#ffd54a"/>
+  </symbol>
+  <symbol id="github" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/>
+  </symbol>
+</svg>
+
+<header class="hero">
+  <div class="wrap top">
+    <a class="brand" href="#top" id="top">
+      <svg class="mark" width="28" height="28" aria-hidden="true"><use href="#mark"/></svg>
+      Light Switch
+    </a>
+    <a class="top-link" href="#install">Install</a>
+  </div>
+
+  <div class="wrap hero-grid">
+    <div>
+      <h1>Pick light or dark for a site once. It stays that way.</h1>
+      <p class="lede">Light Switch is a Chrome extension that remembers Original, Light or Dark for each website, and puts it back every time you return.</p>
+      <div class="actions">
+        <a class="btn" href="https://github.com/your-account/light-switch">
+          <svg aria-hidden="true"><use href="#github"/></svg>
+          Get it on GitHub
+        </a>
+        <span class="try">Try the switch on this page<span class="keys-hint">, or press <span class="combo"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></span></span></span>
+      </div>
+    </div>
+
+    <div class="demo">
+      <div class="toolbar" aria-hidden="true">
+        <span class="address">This page</span>
+        <span class="ext">
+          <svg class="mark" width="20" height="20"><use href="#mark"/></svg>
+          <span class="badge" id="page-badge"></span>
+        </span>
+      </div>
+      <div class="popup">
+        <div class="popup-title">
+          <svg class="mark" width="18" height="18" aria-hidden="true"><use href="#mark"/></svg>
+          Light Switch
+        </div>
+        <div class="popup-host">This page</div>
+        <div class="seg" role="radiogroup" aria-label="Mode for this page">
+          <button type="button" role="radio" data-mode="original" aria-checked="true">Original</button>
+          <button type="button" role="radio" data-mode="light" aria-checked="false" tabindex="-1">Light</button>
+          <button type="button" role="radio" data-mode="dark" aria-checked="false" tabindex="-1">Dark</button>
+        </div>
+        <p class="popup-status" id="page-status" aria-live="polite">Showing the site as it is.</p>
+      </div>
+      <p class="demo-note">Your pick is saved for this page. Reload, and it stays.</p>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="session" id="session" aria-labelledby="session-h">
+    <div class="wrap">
+      <h2 id="session-h">One pick per site. Then forget about it.</h2>
+      <p class="section-lede">Each site keeps its own mode. Your picks sync to Chrome on your other computers when you're signed in with the same Google Account.</p>
+
+      <div class="scenes">
+        <div class="scene" data-mode="dark" data-state="after">
+          <div class="browser" aria-hidden="true">
+            <div class="toolbar">
+              <span class="address">glare.example/overnight-bread</span>
+              <span class="ext"><svg class="mark" width="20" height="20"><use href="#mark"/></svg><span class="badge" data-mode="dark">D</span></span>
+            </div>
+            <div class="site blog">
+              <div class="site-nav"><b>The Glare</b><span>Recipes</span><span>About</span></div>
+              <h4>Overnight bread, the slow way</h4>
+              <p class="byline">12 minute read</p>
+              <p>Mix the flour, water and a pinch of yeast before bed. By morning the dough has doubled and smells faintly of apples.</p>
+              <p>Fold it four times, rest it an hour, then bake it hot.</p>
+            </div>
+          </div>
+          <div class="caption">
+            <h3>Bright white at midnight</h3>
+            <p>You set <span class="host-name">glare.example</span> to Dark once. Every visit after, it opens dark before the page paints.</p>
+          </div>
+        </div>
+
+        <div class="scene" data-mode="light" data-state="after">
+          <div class="browser" aria-hidden="true">
+            <div class="toolbar">
+              <span class="address">dimforum.example/latest</span>
+              <span class="ext"><svg class="mark" width="20" height="20"><use href="#mark"/></svg><span class="badge" data-mode="light">L</span></span>
+            </div>
+            <div class="site forum">
+              <h4>Latest threads</h4>
+              <ul>
+                <li><span>Which houseplants survive a north window?</span><span>48 replies</span></li>
+                <li><span>Bike chain keeps slipping on third gear</span><span>17 replies</span></li>
+                <li><span>Show us your desk setup, spring edition</span><span>203 replies</span></li>
+                <li><span>Best way to store coffee beans?</span><span>9 replies</span></li>
+              </ul>
+            </div>
+          </div>
+          <div class="caption">
+            <h3>Gray on gray, hard to read</h3>
+            <p>You set <span class="host-name">dimforum.example</span> to Light. When a site has its own light theme, Light Switch uses that one.</p>
+          </div>
+        </div>
+
+        <div class="scene" data-mode="original" data-state="after">
+          <div class="browser" aria-hidden="true">
+            <div class="toolbar">
+              <span class="address">docs.example/getting-started</span>
+              <span class="ext"><svg class="mark" width="20" height="20"><use href="#mark"/></svg></span>
+            </div>
+            <div class="site docs">
+              <nav><b>Docs</b><span class="here">Getting started</span><span>Settings</span><span>Shortcuts</span><span>Help</span></nav>
+              <article>
+                <h4>Getting started</h4>
+                <p>Install the command-line tool, then run it once to create a settings file in your home folder.</p>
+                <pre>tool init --home</pre>
+              </article>
+            </div>
+          </div>
+          <div class="caption">
+            <h3>Already looks right</h3>
+            <p>Leave <span class="host-name">docs.example</span> on Original, and Light Switch stays out of the way. No badge, no changes.</p>
+          </div>
+        </div>
+      </div>
+
+      <p class="fine">Sample sites, made up for this page.</p>
+    </div>
+  </section>
+
+  <section class="decide" aria-labelledby="decide-h">
+    <div class="wrap">
+      <h2 id="decide-h">It changes a page as little as it can.</h2>
+      <ol class="steps">
+        <li>
+          <h3>Already the right mode? It leaves the page alone.</h3>
+          <p>Pick Dark on a site that's already dark, and nothing changes.</p>
+        </li>
+        <li>
+          <h3>Has its own theme? It uses that.</h3>
+          <p>Many sites ship both a light and a dark theme. Light Switch flips the site's own switch, so the page looks the way its designers made it, and keeps it only if the text stays readable.</p>
+        </li>
+        <li>
+          <h3>No theme to switch to? It inverts the colors.</h3>
+          <p>Photos and videos are flipped back so they still look right, and dialogs and fullscreen video come along too.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="install" id="install" aria-labelledby="install-h">
+    <div class="wrap">
+      <h2 id="install-h">Install it in a minute</h2>
+      <p class="section-lede">Light Switch isn't in the Chrome Web Store. You load it into Chrome yourself.</p>
+      <ol class="install-steps">
+        <li>
+          <h3>Download it from GitHub</h3>
+          <p>Get the code and unzip it if it came as a zip.</p>
+          <a class="btn" href="https://github.com/your-account/light-switch">
+            <svg aria-hidden="true"><use href="#github"/></svg>
+            Open on GitHub
+          </a>
+        </li>
+        <li>
+          <h3>Turn on Developer mode</h3>
+          <p>Open <code>chrome://extensions</code> and flip <strong>Developer mode</strong> at the top right.</p>
+        </li>
+        <li>
+          <h3>Load the folder</h3>
+          <p>Click <strong>Load unpacked</strong> and pick the folder that contains <code>manifest.json</code>.</p>
+        </li>
+        <li>
+          <h3>Pin it</h3>
+          <p>Click the puzzle icon, then the pin next to Light Switch. Reload any tabs that were already open.</p>
+        </li>
+      </ol>
+      <p class="shortcut"><span class="combo"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></span> cycles Original, Light and Dark on the site you're on. Change the keys at <code>chrome://extensions/shortcuts</code>.</p>
+    </div>
+  </section>
+
+  <section class="limits" aria-labelledby="limits-h">
+    <div class="wrap limits-grid">
+      <h2 id="limits-h">What it can't do</h2>
+      <ul>
+        <li><strong>Background images aren't flipped.</strong> When colors are inverted, a photo set as a page background can look like a negative.</li>
+        <li><strong>Canvas apps keep their colors.</strong> Apps that draw on a canvas, like Google Docs, stay as they are when inverted.</li>
+        <li><strong>Embedded frames keep their colors.</strong> Inverting changes the main page, not frames inside it.</li>
+        <li><strong>Chrome's own pages are off limits.</strong> <code>chrome://</code> pages and the Chrome Web Store can't be changed.</li>
+        <li><strong>Up to 512 saved sites.</strong> That's Chrome's sync limit. Forget a site in the popup to make room.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <span class="brand">
+      <svg class="mark" width="24" height="24" aria-hidden="true"><use href="#mark"/></svg>
+      Light Switch
+    </span>
+    <span>Remembers light or dark for each website.</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const KEY = 'light-switch-page-mode';
+  const MODES = ['original', 'light', 'dark'];
+  const STATUS = {
+    original: 'Showing the site as it is.',
+    light: "Using the site's own light theme.",
+    dark: "Using the site's own dark theme.",
+  };
+  const root = document.documentElement;
+  const buttons = [...document.querySelectorAll('.seg button')];
+  const badge = document.getElementById('page-badge');
+  const status = document.getElementById('page-status');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+  function render(mode) {
+    root.dataset.mode = mode;
+    for (const b of buttons) {
+      const on = b.dataset.mode === mode;
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
+    badge.dataset.mode = mode;
+    badge.textContent = mode === 'light' ? 'L' : mode === 'dark' ? 'D' : '';
+    status.textContent = STATUS[mode];
+  }
+
+  function save(mode) {
+    try {
+      if (mode === 'original') localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, mode);
+    } catch (e) { /* private window: the pick lasts until reload */ }
+  }
+
+  // The new mode spreads out from the control that set it.
+  function setMode(mode, from) {
+    if (mode === root.dataset.mode) return;
+    save(mode);
+    if (!document.startViewTransition || reduced.matches) return render(mode);
+    const r = (from || buttons[0]).getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    root.style.setProperty('--vt-x', x + 'px');
+    root.style.setProperty('--vt-y', y + 'px');
+    root.style.setProperty('--vt-r', Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 'px');
+    document.startViewTransition(() => render(mode));
+  }
+
+  buttons.forEach((b, i) => {
+    b.addEventListener('click', () => setMode(b.dataset.mode, b));
+    b.addEventListener('keydown', (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const next = buttons[(i + step + buttons.length) % buttons.length];
+      next.focus();
+      setMode(next.dataset.mode, next);
+    });
+  });
+
+  // Same shortcut as the extension. With it installed, Chrome handles the keys itself.
+  addEventListener('keydown', (e) => {
+    if (!e.altKey || !e.shiftKey || e.code !== 'KeyL') return;
+    e.preventDefault();
+    const current = buttons.find((b) => b.dataset.mode === root.dataset.mode);
+    const next = MODES[(MODES.indexOf(root.dataset.mode) + 1) % MODES.length];
+    setMode(next, buttons.find((b) => b.dataset.mode === next) || current);
+  });
+
+  render(MODES.includes(root.dataset.mode) ? root.dataset.mode : 'original');
+
+  // Sample sites: each one opens as it is, then switches to its saved mode on screen.
+  const session = document.getElementById('session');
+  const scenes = [...document.querySelectorAll('.scene')];
+  if (!('IntersectionObserver' in window)) return;
+  for (const s of scenes) if (s.dataset.mode !== 'original') s.dataset.state = 'before';
+
+  let active = null;
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const s = entry.target;
+      if (!entry.isIntersecting) {
+        if (s === active) { active = null; delete session.dataset.active; }
+        continue;
+      }
+      active = s;
+      session.dataset.active = s.dataset.mode;
+      if (s.dataset.state === 'before') setTimeout(() => { s.dataset.state = 'after'; }, reduced.matches ? 0 : 450);
+    }
+  }, { rootMargin: '-35% 0px -35% 0px' });
+  scenes.forEach((s) => io.observe(s));
+})();
+</script>
+</body>
+</html>
